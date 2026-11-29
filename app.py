@@ -111,7 +111,6 @@ def detect_frame(frame, state):
         face = results.multi_face_landmarks[0].landmark
 
         # LEFT EYE LANDMARKS
-
         l1 = get_point(face[33], width, height)
         l2 = get_point(face[160], width, height)
         l3 = get_point(face[158], width, height)
@@ -120,7 +119,6 @@ def detect_frame(frame, state):
         l6 = get_point(face[144], width, height)
 
         # RIGHT EYE LANDMARKS
-
         r1 = get_point(face[362], width, height)
         r2 = get_point(face[385], width, height)
         r3 = get_point(face[387], width, height)
@@ -129,7 +127,6 @@ def detect_frame(frame, state):
         r6 = get_point(face[380], width, height)
 
         # EYE ASPECT RATIO
-
         left_ear = safe_ratio(
             euclidean(l2, l6) + euclidean(l3, l5),
             2 * euclidean(l1, l4)
@@ -143,21 +140,18 @@ def detect_frame(frame, state):
         ear = (left_ear + right_ear) / 2
 
         # MOUTH LANDMARKS
-
         m1 = get_point(face[13], width, height)
         m2 = get_point(face[14], width, height)
         m3 = get_point(face[78], width, height)
         m4 = get_point(face[308], width, height)
 
         # MOUTH ASPECT RATIO
-
         mar = safe_ratio(
             euclidean(m1, m2),
             euclidean(m3, m4)
         )
 
         # DISPLAY EAR
-
         cv2.putText(
             rgb_frame,
             f"EAR: {ear:.3f}",
@@ -169,7 +163,6 @@ def detect_frame(frame, state):
         )
 
         # DISPLAY MAR
-
         cv2.putText(
             rgb_frame,
             f"MAR: {mar:.3f}",
@@ -181,26 +174,22 @@ def detect_frame(frame, state):
         )
 
         # EYE CLOSURE COUNT
-
         if ear < EYE_THRESHOLD:
             state["closed_frames"] += 1
         else:
             state["closed_frames"] = 0
 
         # YAWN COUNT
-
         if mar > YAWN_THRESHOLD:
             state["yawn_frames"] += 1
         else:
             state["yawn_frames"] = 0
 
         # DROWSINESS ALERT
-
         if state["closed_frames"] >= CLOSED_FRAME_LIMIT:
             alert_message = "DROWSINESS ALERT!"
 
         # YAWNING ALERT
-
         elif state["yawn_frames"] >= YAWN_FRAME_LIMIT:
             alert_message = "YAWNING ALERT!"
 
@@ -265,7 +254,7 @@ def detect_frame(frame, state):
 
     else:
 
-        # Keep existing audio playback unchanged
+        # Do not restart the audio on every frame
         audio_output = gr.skip()
 
     state["alarm_on"] = current_alarm
@@ -379,7 +368,7 @@ input {
 
 
 # -------------------------------------------------
-# JAVASCRIPT: ALWAYS LOOP MAIN ALARM PLAYER
+# JAVASCRIPT: KEEP ALARM PLAYING IN A LOOP
 # -------------------------------------------------
 
 alarm_loop_js = """
@@ -387,29 +376,22 @@ alarm_loop_js = """
 
     function enableAlarmLoop() {
 
-        const alarmElement =
-            document.querySelector("#alarm-output");
+        const container = document.querySelector("#alarm-output");
 
-        if (!alarmElement) return;
+        if (!container) return;
 
-        const audioPlayers =
-            alarmElement.querySelectorAll("audio");
+        const audioPlayers = container.querySelectorAll("audio");
 
         audioPlayers.forEach(audio => {
 
+            // Repeat alarm until the audio output is cleared
             audio.loop = true;
+            audio.setAttribute("loop", "");
 
-            // Keep loop enabled if player changes
-            if (audio.dataset.loopEnabled !== "true") {
-                audio.dataset.loopEnabled = "true";
-
-                audio.addEventListener("loadedmetadata", () => {
-                    audio.loop = true;
-                });
-            }
         });
     }
 
+    // Detect when Gradio creates or updates audio player
     const observer = new MutationObserver(() => {
         enableAlarmLoop();
     });
@@ -418,6 +400,21 @@ alarm_loop_js = """
         childList: true,
         subtree: true
     });
+
+    // Also enable loop when playback starts
+    document.addEventListener("play", event => {
+
+        const audio = event.target;
+
+        if (
+            audio instanceof HTMLAudioElement &&
+            audio.closest("#alarm-output")
+        ) {
+            audio.loop = true;
+            audio.setAttribute("loop", "");
+        }
+
+    }, true);
 
     enableAlarmLoop();
 
@@ -458,7 +455,6 @@ with gr.Blocks(
     )
 
     # CAMERA AND OUTPUT
-
     with gr.Row(elem_classes=["camera-row"]):
 
         camera = gr.Image(
@@ -476,7 +472,6 @@ with gr.Blocks(
         )
 
     # DETECTION STATUS
-
     status_box = gr.Textbox(
         label="Detection Status",
         value="Waiting for camera...",
@@ -485,7 +480,6 @@ with gr.Blocks(
     )
 
     # MAIN ALARM AUDIO
-
     alarm_audio = gr.Audio(
         label="Driver Alert Sound",
         autoplay=True,
@@ -494,7 +488,6 @@ with gr.Blocks(
     )
 
     # SEPARATE TEST AUDIO
-
     test_audio = gr.Audio(
         label="Test Sound",
         autoplay=True,
@@ -502,7 +495,6 @@ with gr.Blocks(
     )
 
     # TEST ALARM BUTTON
-
     test_alarm = gr.Button(
         "🔊 Test Alarm Sound",
         variant="primary"
@@ -515,11 +507,9 @@ with gr.Blocks(
     )
 
     # STATE
-
     state = gr.State(initial_state())
 
     # CAMERA STREAMING
-
     camera.stream(
         fn=detect_frame,
         inputs=[camera, state],
@@ -534,7 +524,6 @@ with gr.Blocks(
     )
 
     # PROJECT INFORMATION
-
     gr.Markdown(
         """
         ---
@@ -559,7 +548,6 @@ with gr.Blocks(
     )
 
     # ENABLE AUDIO LOOP
-
     demo.load(
         fn=None,
         js=alarm_loop_js
