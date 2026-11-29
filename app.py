@@ -13,8 +13,8 @@ import numpy as np
 EYE_THRESHOLD = 0.23
 YAWN_THRESHOLD = 0.45
 
-CLOSED_FRAME_LIMIT = 5
-YAWN_FRAME_LIMIT = 5
+CLOSED_FRAME_LIMIT = 3
+YAWN_FRAME_LIMIT = 3
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 ALARM_FILE = os.path.join(BASE_DIR, "alarm.wav")
@@ -197,13 +197,11 @@ def detect_frame(frame, state):
         # DROWSINESS ALERT
 
         if state["closed_frames"] >= CLOSED_FRAME_LIMIT:
-
             alert_message = "DROWSINESS ALERT!"
 
         # YAWNING ALERT
 
         elif state["yawn_frames"] >= YAWN_FRAME_LIMIT:
-
             alert_message = "YAWNING ALERT!"
 
     # ---------------------------------------------
@@ -249,7 +247,7 @@ def detect_frame(frame, state):
         )
 
     # ---------------------------------------------
-    # BROWSER ALARM
+    # ALARM CONTROL
     # ---------------------------------------------
 
     previous_alarm = state.get("alarm_on", False)
@@ -258,14 +256,17 @@ def detect_frame(frame, state):
 
     if current_alarm and not previous_alarm:
 
+        # Start alarm when a warning is detected
         audio_output = ALARM_FILE
 
     elif not current_alarm and previous_alarm:
 
+        # Stop alarm when driver becomes normal
         audio_output = None
 
     else:
 
+        # No unnecessary audio update
         audio_output = gr.skip()
 
     state["alarm_on"] = current_alarm
@@ -279,8 +280,6 @@ def detect_frame(frame, state):
 
 custom_css = """
 
-/* MAIN APPLICATION */
-
 .gradio-container {
     width: 100% !important;
     max-width: 1150px !important;
@@ -289,13 +288,9 @@ custom_css = """
     box-sizing: border-box !important;
 }
 
-/* MAIN TITLE */
-
 .main-title {
     text-align: center;
 }
-
-/* CAMERA ROW */
 
 .camera-row {
     display: flex !important;
@@ -305,15 +300,11 @@ custom_css = """
     width: 100% !important;
 }
 
-/* CAMERA COLUMNS */
-
 .camera-row > * {
     flex: 1 1 400px !important;
     min-width: 0 !important;
     width: 100% !important;
 }
-
-/* IMAGES AND VIDEOS */
 
 .camera-row img,
 .camera-row video,
@@ -322,27 +313,19 @@ custom_css = """
     object-fit: contain !important;
 }
 
-/* IMAGE CONTAINERS */
-
 .camera-row .image-container,
 .camera-row .wrap {
     max-width: 100% !important;
 }
 
-/* BUTTONS */
-
 button {
     min-height: 44px !important;
 }
-
-/* STATUS TEXT */
 
 textarea,
 input {
     font-size: 15px !important;
 }
-
-/* MOBILE RESPONSIVE */
 
 @media screen and (max-width: 700px) {
 
@@ -382,8 +365,6 @@ input {
     }
 }
 
-/* SMALL MOBILE */
-
 @media screen and (max-width: 380px) {
 
     .gradio-container {
@@ -395,6 +376,50 @@ input {
     }
 }
 
+"""
+
+
+# -------------------------------------------------
+# JAVASCRIPT: REPEAT ALARM DURING WARNING
+# -------------------------------------------------
+
+alarm_loop_js = """
+() => {
+
+    function updateAlarmLoop() {
+
+        const statusElement =
+            document.querySelector("#detection-status textarea");
+
+        const alarmElement =
+            document.querySelector("#alarm-output");
+
+        if (!alarmElement) return;
+
+        const isWarning = statusElement &&
+            statusElement.value.startsWith("WARNING:");
+
+        const audioPlayers =
+            alarmElement.querySelectorAll("audio");
+
+        audioPlayers.forEach(audio => {
+            audio.loop = Boolean(isWarning);
+        });
+    }
+
+    const observer = new MutationObserver(updateAlarmLoop);
+
+    observer.observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true
+    });
+
+    updateAlarmLoop();
+
+    return [];
+}
 """
 
 
@@ -452,7 +477,8 @@ with gr.Blocks(
     status_box = gr.Textbox(
         label="Detection Status",
         value="Waiting for camera...",
-        interactive=False
+        interactive=False,
+        elem_id="detection-status"
     )
 
     # ALARM AUDIO
@@ -460,7 +486,8 @@ with gr.Blocks(
     alarm_audio = gr.Audio(
         label="Alert Sound",
         autoplay=True,
-        interactive=False
+        interactive=False,
+        elem_id="alarm-output"
     )
 
     # TEST ALARM BUTTON
@@ -520,6 +547,13 @@ with gr.Blocks(
         """
     )
 
+    # ENABLE BROWSER AUDIO LOOP CONTROL
+
+    demo.load(
+        fn=None,
+        js=alarm_loop_js
+    )
+
 
 # -------------------------------------------------
 # START SERVER
@@ -532,8 +566,8 @@ if __name__ == "__main__":
     demo.queue()
 
     demo.launch(
-    server_name="0.0.0.0",
-    server_port=port,
-    theme=gr.themes.Soft(),
-    css=custom_css
-)
+        server_name="0.0.0.0",
+        server_port=port,
+        theme=gr.themes.Soft(),
+        css=custom_css
+    )
