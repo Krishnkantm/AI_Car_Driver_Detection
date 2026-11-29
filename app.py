@@ -250,13 +250,12 @@ def detect_frame(frame, state):
     # ALARM CONTROL
     # ---------------------------------------------
 
-    previous_alarm = state.get("alarm_on", False)
-
     current_alarm = alert_message is not None
+    previous_alarm = state.get("alarm_on", False)
 
     if current_alarm and not previous_alarm:
 
-        # Start alarm when a warning is detected
+        # Start alarm when warning begins
         audio_output = ALARM_FILE
 
     elif not current_alarm and previous_alarm:
@@ -266,7 +265,7 @@ def detect_frame(frame, state):
 
     else:
 
-        # No unnecessary audio update
+        # Keep existing audio playback unchanged
         audio_output = gr.skip()
 
     state["alarm_on"] = current_alarm
@@ -380,43 +379,47 @@ input {
 
 
 # -------------------------------------------------
-# JAVASCRIPT: REPEAT ALARM DURING WARNING
+# JAVASCRIPT: ALWAYS LOOP MAIN ALARM PLAYER
 # -------------------------------------------------
 
 alarm_loop_js = """
 () => {
 
-    function updateAlarmLoop() {
-
-        const statusElement =
-            document.querySelector("#detection-status textarea");
+    function enableAlarmLoop() {
 
         const alarmElement =
             document.querySelector("#alarm-output");
 
         if (!alarmElement) return;
 
-        const isWarning = statusElement &&
-            statusElement.value.startsWith("WARNING:");
-
         const audioPlayers =
             alarmElement.querySelectorAll("audio");
 
         audioPlayers.forEach(audio => {
-            audio.loop = Boolean(isWarning);
+
+            audio.loop = true;
+
+            // Keep loop enabled if player changes
+            if (audio.dataset.loopEnabled !== "true") {
+                audio.dataset.loopEnabled = "true";
+
+                audio.addEventListener("loadedmetadata", () => {
+                    audio.loop = true;
+                });
+            }
         });
     }
 
-    const observer = new MutationObserver(updateAlarmLoop);
+    const observer = new MutationObserver(() => {
+        enableAlarmLoop();
+    });
 
     observer.observe(document.body, {
         childList: true,
-        subtree: true,
-        characterData: true,
-        attributes: true
+        subtree: true
     });
 
-    updateAlarmLoop();
+    enableAlarmLoop();
 
     return [];
 }
@@ -481,13 +484,21 @@ with gr.Blocks(
         elem_id="detection-status"
     )
 
-    # ALARM AUDIO
+    # MAIN ALARM AUDIO
 
     alarm_audio = gr.Audio(
-        label="Alert Sound",
+        label="Driver Alert Sound",
         autoplay=True,
         interactive=False,
         elem_id="alarm-output"
+    )
+
+    # SEPARATE TEST AUDIO
+
+    test_audio = gr.Audio(
+        label="Test Sound",
+        autoplay=True,
+        interactive=False
     )
 
     # TEST ALARM BUTTON
@@ -500,7 +511,7 @@ with gr.Blocks(
     test_alarm.click(
         fn=lambda: ALARM_FILE,
         inputs=None,
-        outputs=alarm_audio
+        outputs=test_audio
     )
 
     # STATE
@@ -532,8 +543,8 @@ with gr.Blocks(
 
         - Eye Aspect Ratio (EAR): 0.23
         - Mouth Aspect Ratio (MAR): 0.45
-        - Drowsiness: 5 consecutive closed-eye frames
-        - Yawning: 5 consecutive yawning frames
+        - Drowsiness: 3 consecutive closed-eye frames
+        - Yawning: 3 consecutive yawning frames
 
         ---
 
@@ -547,7 +558,7 @@ with gr.Blocks(
         """
     )
 
-    # ENABLE BROWSER AUDIO LOOP CONTROL
+    # ENABLE AUDIO LOOP
 
     demo.load(
         fn=None,
